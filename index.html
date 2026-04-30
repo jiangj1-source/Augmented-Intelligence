@@ -1,0 +1,1135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Memex Trails</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --body-bg: radial-gradient(circle at top left, rgba(255, 244, 226, 0.08), transparent 25%),
+                  linear-gradient(180deg, #11130f 0%, #13170f 55%, #181d13 100%);
+      --bg: #12150f;
+      --panel: rgba(20, 30, 22, 0.92);
+      --paper: #f2e5d0;
+      --paper-text: #191b16;
+      --accent: #8e9d73;
+      --accent-strong: #b2b87b;
+      --text: #efebdf;
+      --muted: #b8ae99;
+      --shadow: rgba(0, 0, 0, 0.35);
+      --border: rgba(230, 210, 180, 0.22);
+    }
+
+    body.knowledge-mode {
+      --body-bg: radial-gradient(circle at top left, rgba(255, 244, 226, 0.08), transparent 25%),
+                  linear-gradient(180deg, #11130f 0%, #13170f 55%, #181d13 100%);
+      --panel: rgba(20, 30, 22, 0.92);
+      --accent: #8e9d73;
+      --accent-strong: #b2b87b;
+      --text: #efebdf;
+      --muted: #b8ae99;
+      --border: rgba(230, 210, 180, 0.22);
+      --paper: #f2e5d0;
+      --paper-text: #191b16;
+    }
+
+    body.war-mode {
+      --body-bg: radial-gradient(circle at center, rgba(40, 10, 10, 0.3), transparent 40%),
+                  linear-gradient(180deg, #090b0a 0%, #060606 65%, #100f0d 100%);
+      --panel: rgba(12, 18, 16, 0.96);
+      --accent: #d14b31;
+      --accent-strong: #f1543c;
+      --text: #f2f2e7;
+      --muted: #9ba28f;
+      --border: rgba(190, 70, 45, 0.22);
+      --paper: #0f130f;
+      --paper-text: #e6ded0;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      font-family: 'Courier New', Courier, monospace;
+      background: var(--body-bg);
+      color: var(--text);
+      overflow: hidden;
+      transition: background 1s ease, color 1s ease;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        radial-gradient(rgba(255,255,255,0.03) 1px, transparent 1px),
+        linear-gradient(180deg, rgba(0,0,0,0.03), transparent 50%, rgba(0,0,0,0.03));
+      background-size: 70px 70px, 100% 20px;
+      opacity: 0.6;
+      mix-blend-mode: overlay;
+    }
+
+    #app {
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      gap: 16px;
+      height: 100vh;
+      padding: 18px;
+    }
+
+    .top-bar {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 18px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      box-shadow: 0 25px 45px rgba(0,0,0,0.25);
+      backdrop-filter: blur(8px);
+      transition: background 1s ease, border-color 1s ease;
+    }
+
+    .top-bar h1 {
+      margin: 0;
+      font-size: clamp(1.4rem, 2vw, 2.4rem);
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    .top-bar .top-actions {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: rgba(255, 242, 213, 0.05);
+      color: var(--text);
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: transform 200ms ease, background 220ms ease, box-shadow 220ms ease;
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,0.06);
+    }
+
+    .btn:hover {
+      transform: translateY(-1px);
+      background: rgba(183, 188, 143, 0.15);
+    }
+
+    .btn:active {
+      transform: translateY(0);
+    }
+
+    .toggle-group {
+      display: inline-flex;
+      gap: 4px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px;
+      background: rgba(255,255,255,0.04);
+    }
+
+    .toggle-group button {
+      min-width: 130px;
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 0.9rem;
+      padding: 10px 14px;
+      border-radius: 999px;
+    }
+
+    .toggle-group button.active {
+      color: var(--text);
+      background: rgba(142,157,115,0.2);
+    }
+
+    body.war-mode .toggle-group button.active {
+      background: rgba(209, 70, 58, 0.22);
+    }
+
+    body.knowledge-mode .toggle-group button.active {
+      background: rgba(142,157,115,0.2);
+    }
+
+    .main {
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      gap: 16px;
+      overflow: hidden;
+    }
+
+    .archive-panel {
+      display: flex;
+      flex-direction: column;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 18px;
+      min-width: 280px;
+      max-height: calc(100vh - 210px);
+      overflow: hidden;
+      transition: background 1s ease;
+    }
+
+    .archive-panel h2 {
+      margin: 0 0 12px;
+      font-size: 1.05rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    .archive-list {
+      flex: 1;
+      overflow-y: auto;
+      display: grid;
+      gap: 10px;
+      padding-right: 4px;
+    }
+
+    .archive-item {
+      padding: 12px 14px;
+      background: rgba(255, 250, 235, 0.04);
+      border: 1px solid rgba(255,255,255,0.06);
+      border-radius: 14px;
+      cursor: pointer;
+      transition: transform 180ms ease, border-color 180ms ease;
+      position: relative;
+    }
+
+    .archive-item:hover {
+      transform: translateX(3px);
+      border-color: rgba(166, 169, 124, 0.45);
+    }
+
+    .archive-item strong {
+      display: block;
+      color: var(--text);
+      margin-bottom: 6px;
+    }
+
+    .archive-item small {
+      color: var(--muted);
+      line-height: 1.4;
+      display: block;
+    }
+
+    .archive-item .data-tags {
+      margin-top: 8px;
+      font-size: 0.74rem;
+      color: #9b9c7e;
+    }
+
+    .node-form {
+      margin-top: 16px;
+      padding: 16px;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: rgba(255,255,255,0.06);
+      transition: background 1s ease, border-color 1s ease;
+    }
+
+    .node-form label {
+      display: block;
+      margin-bottom: 10px;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    .node-form textarea,
+    .node-form input {
+      width: 100%;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.06);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-family: inherit;
+      resize: vertical;
+      min-height: 80px;
+    }
+
+    .node-form .submit-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 12px;
+      align-items: center;
+    }
+
+    .canvas-panel {
+      position: relative;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      transition: background 1s ease;
+    }
+
+    .canvas-frame {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+    }
+
+    #networkSvg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .scan-grid {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background-image: linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px),
+                        linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px);
+      background-size: 140px 140px;
+      transition: background 1s ease, opacity 1s ease;
+    }
+
+    body.war-mode .scan-grid {
+      background-image: radial-gradient(circle at center, rgba(255,0,0,0.08), transparent 20%),
+                        linear-gradient(rgba(255,255,255,0.04) 1px, transparent 1px),
+                        linear-gradient(90deg, rgba(255,255,255,0.04) 1px, transparent 1px);
+      background-size: 100% 100%, 120px 120px, 120px 120px;
+      opacity: 0.9;
+    }
+
+    body.war-mode .scan-grid::after {
+      content: '';
+      position: absolute;
+      inset: 30%;
+      border: 1px solid rgba(255,80,80,0.18);
+      border-radius: 50%;
+      box-shadow: 0 0 30px rgba(255, 80, 80, 0.16);
+    }
+
+    .details-strip {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      padding: 14px 18px;
+      border-top: 1px solid rgba(255,255,255,0.06);
+      background: rgba(10, 12, 10, 0.8);
+    }
+
+    .details-strip p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.96rem;
+    }
+
+    .details-strip .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.88rem;
+      color: var(--accent-strong);
+    }
+
+    .trail-panel {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 18px;
+      min-height: 120px;
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,0.03);
+      transition: background 1s ease;
+    }
+
+    .trail-preview {
+      display: flex;
+      gap: 10px;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+
+    .trail-node {
+      padding: 12px 16px;
+      border-radius: 14px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.06);
+      min-width: 130px;
+      transition: transform 180ms ease;
+    }
+
+    .trail-node.active {
+      background: rgba(142,157,115,0.22);
+      border-color: rgba(142,157,115,0.38);
+      transform: scale(1.02);
+    }
+
+    .trail-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(10, 12, 10, 0.92);
+      display: grid;
+      place-items: center;
+      padding: 22px;
+      z-index: 20;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 250ms ease;
+    }
+
+    .overlay.visible {
+      opacity: 1;
+      pointer-events: all;
+    }
+
+    .viewer {
+      width: min(960px, 100%);
+      max-height: 90vh;
+      background: radial-gradient(circle at top right, rgba(255,255,255,0.08), transparent 30%),
+                  linear-gradient(180deg, rgba(250,237,211,0.12), rgba(200,180,145,0.04));
+      border-radius: 28px;
+      border: 1px solid rgba(255,255,255,0.08);
+      overflow: hidden;
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.4);
+    }
+
+    .viewer-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 18px 22px;
+      background: rgba(20, 29, 22, 0.95);
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+
+    .viewer-header h3 {
+      margin: 0;
+      font-size: 1.2rem;
+      letter-spacing: 0.08em;
+    }
+
+    .viewer-body {
+      padding: 26px 32px;
+      color: var(--paper-text);
+      background: var(--paper);
+      line-height: 1.8;
+      font-size: 1.05rem;
+      letter-spacing: 0.02em;
+      min-height: 280px;
+      position: relative;
+      transition: background 1s ease, color 1s ease;
+    }
+
+    .viewer-body::before {
+      content: "MEMEX DOCUMENT";
+      position: absolute;
+      top: 18px;
+      right: 24px;
+      font-size: 0.76rem;
+      color: rgba(33, 32, 27, 0.28);
+      letter-spacing: 0.25em;
+    }
+
+    .viewer-body p {
+      margin: 0;
+      white-space: pre-wrap;
+    }
+
+    .viewer-footer {
+      padding: 16px 22px 22px;
+      text-align: right;
+      background: rgba(20, 29, 22, 0.95);
+      border-top: 1px solid rgba(255,255,255,0.06);
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    @media (max-width: 1100px) {
+      .main { grid-template-columns: 1fr; }
+      .archive-panel { max-height: initial; }
+    }
+
+    @media (max-width: 760px) {
+      #app { padding: 12px; }
+      .top-bar { flex-direction: column; align-items: stretch; }
+      .trail-panel { flex-direction: column; }
+      .trail-actions { width: 100%; justify-content: stretch; }
+      .btn { width: 100%; }
+      .toggle-group button { min-width: auto; flex: 1; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <header class="top-bar">
+      <div>
+        <h1>Memex Trails</h1>
+        <p id="modeCaption" style="margin:8px 0 0; color: var(--muted); font-size:0.92rem;">Knowledge as association and memory.</p>
+      </div>
+      <div class="top-actions">
+        <button id="newTrailBtn" class="btn">Start New Trail</button>
+        <button id="generateTrailBtn" class="btn">Generate Thought Trail</button>
+        <div class="toggle-group">
+          <button id="knowledgeModeBtn" class="active">Knowledge Mode</button>
+          <button id="warModeBtn">War Mode</button>
+        </div>
+      </div>
+    </header>
+
+    <section class="main">
+      <aside class="archive-panel">
+        <h2>Archive</h2>
+        <div class="archive-list" id="archiveList"></div>
+        <form id="nodeForm" class="node-form">
+          <label for="nodeText">Add custom node</label>
+          <textarea id="nodeText" placeholder="Type a short knowledge note, then press Create."></textarea>
+          <div class="submit-row">
+            <small>Custom nodes extend your memex.</small>
+            <button type="submit" class="btn">Create Node</button>
+          </div>
+        </form>
+      </aside>
+
+      <div class="canvas-panel">
+        <div class="canvas-frame">
+          <svg id="networkSvg" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid meet"></svg>
+          <div class="scan-grid"></div>
+        </div>
+        <div class="details-strip">
+          <p id="traceHint">Click one node, then another to forge an association.</p>
+          <div class="status">Current trail: <span id="trailCount">0</span> links</div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="trail-panel">
+      <div class="trail-preview" id="trailPreview"></div>
+      <div class="trail-actions">
+        <button id="saveTrailBtn" class="btn">Save Trail</button>
+        <button id="replayTrailBtn" class="btn">Replay Trail</button>
+        <button id="exportTrailBtn" class="btn">Export JSON</button>
+        <button id="importTrailBtn" class="btn">Import JSON</button>
+      </div>
+    </footer>
+  </div>
+
+  <div id="detailOverlay" class="overlay hidden">
+    <div class="viewer">
+      <div class="viewer-header">
+        <h3 id="viewerTitle">Detail document</h3>
+        <button id="closeViewerBtn" class="btn">Close</button>
+      </div>
+      <div class="viewer-body" id="viewerBody"></div>
+      <div class="viewer-footer">
+        <button id="closeViewerFooterBtn" class="btn">Return to Trail</button>
+      </div>
+    </div>
+  </div>
+
+  <input id="importJsonInput" type="file" accept="application/json" class="hidden" />
+
+  <script>
+    const svg = document.getElementById('networkSvg');
+    const archiveList = document.getElementById('archiveList');
+    const trailPreview = document.getElementById('trailPreview');
+    const trailCountText = document.getElementById('trailCount');
+    const traceHint = document.getElementById('traceHint');
+    const viewer = document.getElementById('detailOverlay');
+    const viewerTitle = document.getElementById('viewerTitle');
+    const viewerBody = document.getElementById('viewerBody');
+    const nodeText = document.getElementById('nodeText');
+    const nodeForm = document.getElementById('nodeForm');
+    const importJsonInput = document.getElementById('importJsonInput');
+
+    const generateTrailBtn = document.getElementById('generateTrailBtn');
+    const newTrailBtn = document.getElementById('newTrailBtn');
+    const saveTrailBtn = document.getElementById('saveTrailBtn');
+    const replayTrailBtn = document.getElementById('replayTrailBtn');
+    const exportTrailBtn = document.getElementById('exportTrailBtn');
+    const importTrailBtn = document.getElementById('importTrailBtn');
+    const knowledgeModeBtn = document.getElementById('knowledgeModeBtn');
+    const warModeBtn = document.getElementById('warModeBtn');
+    const modeCaption = document.getElementById('modeCaption');
+    const closeViewerBtn = document.getElementById('closeViewerBtn');
+    const closeViewerFooterBtn = document.getElementById('closeViewerFooterBtn');
+
+    let selectedNode = null;
+    let dragState = null;
+    let replayHandle = null;
+    let currentMode = 'knowledge';
+    let savedTrails = [];
+    let nodes = [
+      { id: 'n1', title: 'Microfilm Archive', text: 'A dense reel of recorded knowledge stored in tiny frames, ready for associative recall.', keywords: ['microfilm', 'archive', 'memory'], x: 180, y: 140 },
+      { id: 'n2', title: 'Trajectory', text: 'A path traced by an object through space; a metaphor for how ideas move from one to another.', keywords: ['path', 'motion', 'physics'], x: 430, y: 120 },
+      { id: 'n3', title: 'Analog Dial', text: 'Mechanical controls with tactile clicks and friction, bridging human intention with machine states.', keywords: ['control', 'interface', 'mechanical'], x: 760, y: 110 },
+      { id: 'n4', title: 'Mnemonic Link', text: 'A meaningful connection between two memories, made visible as a bridge of association.', keywords: ['memory', 'link', 'association'], x: 980, y: 190 },
+      { id: 'n5', title: 'War Dispatch', text: 'A note from the front lines, capturing urgency, strategy, and the weight of context.', keywords: ['war', 'dispatch', 'history'], x: 140, y: 320 },
+      { id: 'n6', title: 'Entropy', text: 'The tendency of systems to become disordered, balanced by the human urge to organize thought.', keywords: ['entropy', 'order', 'systems'], x: 420, y: 320 },
+      { id: 'n7', title: 'Telegraph Pulse', text: 'Rapid coded signals crossing wires, the earliest networked intelligence of the modern age.', keywords: ['signal', 'network', 'communication'], x: 710, y: 290 },
+      { id: 'n8', title: 'Thought Experiment', text: 'A mental apparatus for running hypothetical sequences of connection and inference.', keywords: ['philosophy', 'mind', 'reasoning'], x: 1060, y: 320 },
+      { id: 'n9', title: 'Camera Obscura', text: 'An optical device that projects reality onto a surface; a primitive memex viewer.', keywords: ['vision', 'projection', 'device'], x: 240, y: 520 },
+      { id: 'n10', title: 'Blueprint', text: 'A detailed plan that holds structure while allowing improvisation in implementation.', keywords: ['design', 'plan', 'structure'], x: 520, y: 540 },
+      { id: 'n11', title: 'Electric Circuit', text: 'A closed loop of charge, echoing how thoughts return to familiar nodes.', keywords: ['current', 'circuit', 'electric'], x: 840, y: 520 },
+      { id: 'n12', title: 'Philosophic Note', text: 'A short reflection on how memory weaves present impressions into enduring associations.', keywords: ['philosophy', 'memory', 'association'], x: 980, y: 520 },
+      { id: 'n13', title: 'Signal Relay', text: 'A relay transmits information through discrete stages, much like a chain of ideas.', keywords: ['relay', 'signal', 'chain'], x: 620, y: 200 },
+      { id: 'n14', title: 'Cargo of Ideas', text: 'A conceptual shipment of knowledge transported across the mind’s landscape.', keywords: ['cargo', 'ideas', 'transport'], x: 320, y: 210 },
+      { id: 'n15', title: 'Paper Ledger', text: 'A physical record where each entry can be cross-referenced by hand.', keywords: ['record', 'ledger', 'reference'], x: 930, y: 430 }
+    ];
+
+    let links = [];
+    let currentTrail = [];
+    let nodeMap = {};
+
+    function normalizeKeywords(text) {
+      return text.toLowerCase().match(/\b\w{4,}\b/g) || [];
+    }
+
+    function buildNodeMap() {
+      nodeMap = nodes.reduce((acc, node) => { acc[node.id] = node; return acc; }, {});
+    }
+
+    function renderArchive() {
+      archiveList.innerHTML = '';
+      nodes.forEach(node => {
+        const item = document.createElement('div');
+        item.className = 'archive-item';
+        item.innerHTML = `
+          <strong>${node.title}</strong>
+          <small>${node.text.slice(0, 72)}${node.text.length > 72 ? '…' : ''}</small>
+          <div class="data-tags">${node.keywords.slice(0, 3).join(' · ')}</div>
+        `;
+        item.addEventListener('click', () => focusNode(node));
+        archiveList.appendChild(item);
+      });
+    }
+
+    function createLinkKey(a, b) {
+      return [a, b].sort().join('--');
+    }
+
+    function renderGraph() {
+      svg.innerHTML = '';
+      const suggestedTargets = currentMode === 'war' && selectedNode ? getSuggestedTargets(selectedNode) : [];
+
+      links.forEach(link => {
+        if (currentMode === 'war') {
+          const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+          line.setAttribute('x1', link.source.x);
+          line.setAttribute('y1', link.source.y);
+          line.setAttribute('x2', link.target.x);
+          line.setAttribute('y2', link.target.y);
+          line.setAttribute('stroke', 'rgba(244, 120, 110, 0.9)');
+          line.setAttribute('stroke-width', '3.5');
+          line.setAttribute('stroke-linecap', 'square');
+          svg.appendChild(line);
+        } else {
+          const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          const midX = (link.source.x + link.target.x) / 2;
+          const midY = (link.source.y + link.target.y) / 2 - 40;
+          path.setAttribute('d', `M${link.source.x},${link.source.y} Q${midX},${midY} ${link.target.x},${link.target.y}`);
+          path.setAttribute('fill', 'none');
+          path.setAttribute('stroke', 'rgba(168, 179, 121, 0.55)');
+          path.setAttribute('stroke-width', '3');
+          path.setAttribute('stroke-linecap', 'round');
+          svg.appendChild(path);
+        }
+      });
+
+      nodes.forEach(node => {
+        const isSuggested = suggestedTargets.some(target => target.id === node.id);
+        const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        group.classList.add('node-group');
+        group.setAttribute('data-id', node.id);
+        group.style.cursor = currentMode === 'knowledge' ? 'grab' : 'pointer';
+
+        const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        circle.setAttribute('cx', node.x);
+        circle.setAttribute('cy', node.y);
+        circle.setAttribute('r', 42);
+        circle.setAttribute('fill', currentMode === 'war' ? 'rgba(90, 18, 18, 0.24)' : 'rgba(226, 214, 178, 0.18)');
+        circle.setAttribute('stroke', selectedNode && node.id === selectedNode.id ?
+          (currentMode === 'war' ? '#ff8a76' : '#d6d4b8') :
+          isSuggested ? '#ff5b5b' : 'rgba(255,255,255,0.14)');
+        circle.setAttribute('stroke-width', selectedNode && node.id === selectedNode.id ? '3.6' : '1.7');
+        circle.setAttribute('filter', currentMode === 'knowledge' ? 'url(#glow)' : 'none');
+        group.appendChild(circle);
+
+        if (currentMode === 'war' && selectedNode && node.id === selectedNode.id) {
+          const reticle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+          reticle.setAttribute('cx', node.x);
+          reticle.setAttribute('cy', node.y);
+          reticle.setAttribute('r', 62);
+          reticle.setAttribute('fill', 'none');
+          reticle.setAttribute('stroke', 'rgba(255, 90, 90, 0.45)');
+          reticle.setAttribute('stroke-width', '2');
+          reticle.setAttribute('stroke-dasharray', '8 6');
+          group.appendChild(reticle);
+        }
+
+        const inner = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        inner.setAttribute('cx', node.x);
+        inner.setAttribute('cy', node.y);
+        inner.setAttribute('r', 12);
+        inner.setAttribute('fill', currentMode === 'war' ? 'rgba(255, 125, 110, 0.95)' : 'rgba(142,157,115,0.85)');
+        inner.setAttribute('opacity', '0.75');
+        group.appendChild(inner);
+
+        const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        text.setAttribute('x', node.x);
+        text.setAttribute('y', node.y + 6);
+        text.setAttribute('text-anchor', 'middle');
+        text.setAttribute('font-size', '12');
+        text.setAttribute('fill', currentMode === 'war' ? '#ffe8dc' : '#f5eed9');
+        text.setAttribute('font-family', 'Courier New, monospace');
+        text.textContent = node.title;
+        group.appendChild(text);
+
+        const tooltip = document.createElementNS('http://www.w3.org/2000/svg', 'title');
+        tooltip.textContent = node.text;
+        group.appendChild(tooltip);
+
+        group.addEventListener('mousedown', event => beginDrag(event, node));
+        group.addEventListener('mouseup', event => handleNodeClick(event, node));
+        group.addEventListener('dblclick', () => openViewer(node));
+        group.addEventListener('mouseover', () => hoverNode(node));
+
+        svg.appendChild(group);
+      });
+
+      if (!svg.querySelector('defs')) {
+        const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+        const filter = document.createElementNS('http://www.w3.org/2000/svg', 'filter');
+        filter.id = 'glow';
+        const feGaussianBlur = document.createElementNS('http://www.w3.org/2000/svg', 'feGaussianBlur');
+        feGaussianBlur.setAttribute('stdDeviation', '3');
+        feGaussianBlur.setAttribute('result', 'coloredBlur');
+        const feMerge = document.createElementNS('http://www.w3.org/2000/svg', 'feMerge');
+        const feMergeNode1 = document.createElementNS('http://www.w3.org/2000/svg', 'feMergeNode');
+        const feMergeNode2 = document.createElementNS('http://www.w3.org/2000/svg', 'feMergeNode');
+        feMergeNode2.setAttribute('in', 'SourceGraphic');
+        feMerge.appendChild(feMergeNode1);
+        feMerge.appendChild(feMergeNode2);
+        filter.appendChild(feGaussianBlur);
+        filter.appendChild(feMerge);
+        defs.appendChild(filter);
+        svg.appendChild(defs);
+      }
+    }
+
+    function beginDrag(event, node) {
+      if (currentMode !== 'knowledge') return;
+      event.stopPropagation();
+      dragState = {
+        node,
+        offsetX: event.offsetX - node.x,
+        offsetY: event.offsetY - node.y
+      };
+      svg.style.cursor = 'grabbing';
+    }
+
+    function moveDrag(event) {
+      if (!dragState || currentMode !== 'knowledge') return;
+      if (!dragState) return;
+      const pt = svg.createSVGPoint();
+      pt.x = event.clientX;
+      pt.y = event.clientY;
+      const svgP = pt.matrixTransform(svg.getScreenCTM().inverse());
+      dragState.node.x = Math.max(70, Math.min(1130, svgP.x - dragState.offsetX));
+      dragState.node.y = Math.max(70, Math.min(650, svgP.y - dragState.offsetY));
+      renderGraph();
+      updateTrailPreview();
+    }
+
+    function endDrag() {
+      dragState = null;
+      svg.style.cursor = 'default';
+    }
+
+    function hoverNode(node) {
+      traceHint.textContent = `${node.title}: ${node.text.slice(0, 90)}… (double-click to open document)`;
+    }
+
+    function handleNodeClick(event, node) {
+      event.stopPropagation();
+      if (currentMode === 'war') {
+        if (!selectedNode || selectedNode.id === node.id) {
+          selectedNode = node;
+          traceHint.textContent = `LOCKED: select one of the optimal paths from '${node.title}'.`;
+        } else {
+          const targets = getSuggestedTargets(selectedNode);
+          if (targets.some(n => n.id === node.id)) {
+            createAssociation(selectedNode, node);
+            selectedNode = node;
+            traceHint.textContent = `OPTIMAL PATH locked from '${selectedNode.title}'.`;
+          } else {
+            selectedNode = node;
+            traceHint.textContent = `TARGET LOST: '${node.title}' is not on the optimal path.`;
+          }
+        }
+      } else {
+        if (selectedNode && selectedNode.id !== node.id) {
+          createAssociation(selectedNode, node);
+          selectedNode = node;
+        } else {
+          selectedNode = node;
+          traceHint.textContent = `Selected '${node.title}'. Click another node to create a trail link.`;
+        }
+      }
+      highlightSelected();
+    }
+
+    function getSuggestedTargets(node) {
+      const options = nodes
+        .filter(n => n.id !== node.id)
+        .map(n => ({
+          node: n,
+          score: getKeywordScore(node, n),
+          distance: Math.hypot(n.x - node.x, n.y - node.y)
+        }))
+        .sort((a, b) => (b.score - a.score) || (a.distance - b.distance));
+      return options.slice(0, 2).map(item => item.node);
+    }
+
+    function focusNode(node) {
+      selectedNode = node;
+      highlightSelected();
+      traceHint.textContent = `Selected '${node.title}' from archive.`;
+    }
+
+    function highlightSelected() {
+      svg.querySelectorAll('g.node-group').forEach(group => {
+        const id = group.getAttribute('data-id');
+        const circle = group.querySelector('circle');
+        if (selectedNode && id === selectedNode.id) {
+          circle.setAttribute('stroke', '#d6d4b8');
+          circle.setAttribute('stroke-width', '3.6');
+        } else {
+          circle.setAttribute('stroke', 'rgba(255,255,255,0.14)');
+          circle.setAttribute('stroke-width', '1.7');
+        }
+      });
+    }
+
+    function createAssociation(a, b) {
+      const existing = links.find(link => (link.source.id === a.id && link.target.id === b.id) || (link.source.id === b.id && link.target.id === a.id));
+      if (existing) return;
+      links.push({ source: a, target: b });
+      if (!currentTrail.length || currentTrail[currentTrail.length - 1].id !== a.id) {
+        currentTrail.push(a);
+      }
+      currentTrail.push(b);
+      renderGraph();
+      updateTrailPreview();
+    }
+
+    function updateTrailPreview() {
+      trailPreview.innerHTML = '';
+      currentTrail.forEach((node, index) => {
+        const card = document.createElement('div');
+        card.className = 'trail-node';
+        card.textContent = node.title;
+        if (index === currentTrail.length - 1) card.classList.add('active');
+        trailPreview.appendChild(card);
+      });
+      trailCountText.textContent = currentTrail.length > 1 ? currentTrail.length - 1 : 0;
+    }
+
+    function openViewer(node) {
+      viewer.classList.remove('hidden');
+      setTimeout(() => viewer.classList.add('visible'), 10);
+      viewerTitle.textContent = node.title;
+      viewerBody.innerHTML = `<p>${node.text}</p>`;
+    }
+
+    function closeViewer() {
+      viewer.classList.remove('visible');
+      setTimeout(() => viewer.classList.add('hidden'), 220);
+    }
+
+    function resetTrail() {
+      selectedNode = null;
+      currentTrail = [];
+      links = [];
+      renderGraph();
+      updateTrailPreview();
+      traceHint.textContent = 'Start a new associative trail by clicking nodes in sequence.';
+      highlightSelected();
+      stopReplay();
+    }
+
+    function getKeywordScore(a, b) {
+      return a.keywords.filter(kw => b.keywords.includes(kw)).length;
+    }
+
+    function generateThoughtTrail() {
+      if (replayHandle) return;
+      currentTrail = [];
+      links = [];
+      const start = nodes[Math.floor(Math.random() * nodes.length)];
+      let head = start;
+      currentTrail.push(head);
+      const trailLength = 4 + Math.floor(Math.random() * 4);
+      const buildSteps = [];
+      for (let i = 0; i < trailLength; i++) {
+        const choices = nodes.filter(n => n.id !== head.id);
+        if (currentMode === 'war') {
+          const sorted = choices.map(node => ({
+            node,
+            score: getKeywordScore(head, node),
+            distance: Math.hypot(node.x - head.x, node.y - head.y)
+          })).sort((a, b) => (b.score - a.score) || (a.distance - b.distance));
+          buildSteps.push(sorted[0].node);
+          head = sorted[0].node;
+        } else {
+          const sorted = choices.map(node => ({ node, score: getKeywordScore(head, node) }))
+            .sort((a, b) => (b.score - a.score) || (Math.random() - 0.5));
+          const selection = sorted[0].score > 0 ? sorted[Math.floor(Math.random() * Math.max(2, sorted.length))].node : sorted[Math.floor(Math.random() * sorted.length)].node;
+          buildSteps.push(selection);
+          head = selection;
+        }
+      }
+
+      traceHint.textContent = 'Memex is generating a trail...';
+      buildSteps.forEach((node, step) => {
+        setTimeout(() => {
+          const previous = currentTrail[currentTrail.length - 1];
+          createAssociation(previous, node);
+          if (step === buildSteps.length - 1) {
+            traceHint.textContent = currentMode === 'war'
+              ? 'Optimal war route locked. Analyze the linear chain.'
+              : 'Exploratory knowledge trail generated. Follow the associations.';
+          }
+        }, (currentMode === 'war' ? 240 : 360) * (step + 1));
+      });
+    }
+
+    function saveCurrentTrail() {
+      if (currentTrail.length < 2) {
+        alert('Build at least one association before saving.');
+        return;
+      }
+      savedTrails.push({ nodes: currentTrail.map(node => node.id), links: links.map(link => [link.source.id, link.target.id]) });
+      alert(`Trail saved. Total saved trails: ${savedTrails.length}`);
+    }
+
+    function replayTrail() {
+      if (replayHandle) return;
+      if (currentTrail.length < 2) {
+        alert('Build a trail to replay it.');
+        return;
+      }
+      let index = 0;
+      const nodesList = Array.from(document.querySelectorAll('.trail-node'));
+      nodesList.forEach(node => node.classList.remove('active'));
+      replayHandle = setInterval(() => {
+        nodesList.forEach((node, idx) => node.classList.toggle('active', idx === index));
+        const stepNode = currentTrail[index];
+        traceHint.textContent = `Replaying '${stepNode.title}' (${index + 1}/${currentTrail.length})`; 
+        index += 1;
+        if (index >= currentTrail.length) {
+          index = 0;
+        }
+      }, 520);
+    }
+
+    function stopReplay() {
+      if (replayHandle) {
+        clearInterval(replayHandle);
+        replayHandle = null;
+        traceHint.textContent = 'Replay stopped.';
+      }
+    }
+
+    function exportCurrentState() {
+      const payload = {
+        nodes: nodes.map(node => ({ id: node.id, title: node.title, text: node.text, keywords: node.keywords, x: node.x, y: node.y })),
+        links: links.map(link => ({ source: link.source.id, target: link.target.id })),
+        currentTrail: currentTrail.map(node => node.id),
+        mode: currentMode
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = 'memex-trail.json';
+      anchor.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function importJson(file) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(reader.result);
+          if (!Array.isArray(data.nodes)) throw new Error('Invalid format');
+          nodes = data.nodes.map(node => ({ ...node, x: node.x || 620, y: node.y || 360 }));
+          buildNodeMap();
+          links = (data.links || []).map(link => ({ source: nodeMap[link.source], target: nodeMap[link.target] })).filter(Boolean);
+          currentTrail = (data.currentTrail || []).map(id => nodeMap[id]).filter(Boolean);
+          currentMode = data.mode || currentMode;
+          setMode(currentMode);
+          renderArchive();
+          renderGraph();
+          updateTrailPreview();
+          traceHint.textContent = 'Imported trail state from JSON.';
+        } catch (error) {
+          alert('Unable to import JSON: ' + error.message);
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function setMode(value) {
+      currentMode = value;
+      document.body.classList.toggle('war-mode', currentMode === 'war');
+      document.body.classList.toggle('knowledge-mode', currentMode === 'knowledge');
+      knowledgeModeBtn.classList.toggle('active', currentMode === 'knowledge');
+      warModeBtn.classList.toggle('active', currentMode === 'war');
+      modeCaption.textContent = currentMode === 'war'
+        ? 'Knowledge as control and targeting.'
+        : 'Knowledge as association and memory.';
+      applyModeEffects();
+    }
+
+    function applyModeEffects() {
+      if (currentMode === 'war') {
+        traceHint.textContent = 'War mode active: select a node to lock onto optimal targets.';
+        assignWarGridPositions();
+      } else {
+        traceHint.textContent = 'Knowledge mode active: create associative trails freely.';
+        scatterKnowledgeLayout();
+      }
+      renderGraph();
+      updateTrailPreview();
+    }
+
+    function assignWarGridPositions() {
+      const columns = 5;
+      const spacingX = 190;
+      const spacingY = 135;
+      const startX = 170;
+      const startY = 120;
+      const targets = nodes.map((node, index) => ({
+        x: startX + (index % columns) * spacingX,
+        y: startY + Math.floor(index / columns) * spacingY
+      }));
+      animateLayoutTransition(targets, 1200);
+    }
+
+    function scatterKnowledgeLayout() {
+      const targets = nodes.map(node => ({
+        x: Math.max(90, Math.min(1110, node.x + (Math.random() - 0.5) * 240)),
+        y: Math.max(90, Math.min(630, node.y + (Math.random() - 0.5) * 240))
+      }));
+      animateLayoutTransition(targets, 1200);
+    }
+
+    function animateLayoutTransition(targets, duration = 1100) {
+      const startTime = performance.now();
+      const startPositions = nodes.map(node => ({ x: node.x, y: node.y }));
+      function step(now) {
+        const t = Math.min(1, (now - startTime) / duration);
+        const ease = t * t * (3 - 2 * t);
+        nodes.forEach((node, index) => {
+          node.x = startPositions[index].x + (targets[index].x - startPositions[index].x) * ease;
+          node.y = startPositions[index].y + (targets[index].y - startPositions[index].y) * ease;
+        });
+        renderGraph();
+        if (t < 1) {
+          requestAnimationFrame(step);
+        }
+      }
+      requestAnimationFrame(step);
+    }
+
+    nodeForm.addEventListener('submit', event => {
+      event.preventDefault();
+      const text = nodeText.value.trim();
+      if (!text) return;
+      const title = text.split(/[\.\!\?]/)[0].slice(0, 28) || 'Custom Thought';
+      const id = 'custom-' + Date.now();
+      const keywords = normalizeKeywords(text);
+      const newNode = { id, title, text, keywords, x: 600 + (Math.random() - 0.5) * 260, y: 300 + (Math.random() - 0.5) * 260 };
+      nodes.push(newNode);
+      nodeText.value = '';
+      buildNodeMap();
+      renderArchive();
+      renderGraph();
+      traceHint.textContent = 'New node added. Click it to begin a new association.';
+    });
+
+    generateTrailBtn.addEventListener('click', generateThoughtTrail);
+    newTrailBtn.addEventListener('click', resetTrail);
+    saveTrailBtn.addEventListener('click', saveCurrentTrail);
+    replayTrailBtn.addEventListener('click', () => replayHandle ? stopReplay() : replayTrail());
+    exportTrailBtn.addEventListener('click', exportCurrentState);
+    importTrailBtn.addEventListener('click', () => importJsonInput.click());
+    knowledgeModeBtn.addEventListener('click', () => setMode('knowledge'));
+    warModeBtn.addEventListener('click', () => setMode('war'));
+    closeViewerBtn.addEventListener('click', closeViewer);
+    closeViewerFooterBtn.addEventListener('click', closeViewer);
+    importJsonInput.addEventListener('change', event => {
+      const file = event.target.files[0];
+      if (file) importJson(file);
+      importJsonInput.value = '';
+    });
+
+    document.addEventListener('mousemove', moveDrag);
+    document.addEventListener('mouseup', endDrag);
+    document.addEventListener('click', event => {
+      if (event.target === viewer) closeViewer();
+    });
+
+    function animateDrift() {
+      if (currentMode === 'knowledge') {
+        const timestamp = Date.now() / 1200;
+        nodes.forEach((node, index) => {
+          const drift = Math.sin(timestamp + index) * 2.2;
+          const drift2 = Math.cos(timestamp * 1.3 + index) * 2.8;
+          node.x += drift * 0.02;
+          node.y += drift2 * 0.02;
+          node.x = Math.max(70, Math.min(1130, node.x));
+          node.y = Math.max(70, Math.min(650, node.y));
+        });
+        renderGraph();
+      }
+      requestAnimationFrame(animateDrift);
+    }
+
+    buildNodeMap();
+    renderArchive();
+    setMode(currentMode);
+    updateTrailPreview();
+    animateDrift();
+  </script>
+</body>
+</html>
